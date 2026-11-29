@@ -211,6 +211,8 @@ namespace BP::Offsets {
         uintptr_t springVtable;
         std::array<Signature, 13> signatures;
         uintptr_t loadingFlag = 1001;
+        // Offset of SkyrimPhysicsWorld::m_pendingTransformUpdate; custom FSMP builds can move it.
+        uintptr_t pendingTransformFlag = 840;
     };
 
     inline constexpr Build avx{

@@ -67,6 +67,9 @@ namespace BP::Offsets {
             const char* name;
             ULONG64 size;
             std::initializer_list<FieldLayout> fields;
+            // FSMP creates these and the plugin only reads the listed fields through pointers, so a custom
+            // build may append members: size is then a minimum instead of an exact match.
+            bool minimum = false;
         };
 
         struct FunctionLayout {
@@ -191,9 +194,8 @@ namespace BP::Offsets {
                  {"m_systems", 7, 552, 24},
                  {"m_windSpeed", 7, 576, 16},
                  {"m_windTime", 7, 592, 4},
-                 {"_bodies", 7, 600, 24},
-                 {"_shapes", 7, 624, 24},
-             }},
+             },
+             true},
             {"hdt::StiffSpringConstraint",
              144,
              {
@@ -215,7 +217,8 @@ namespace BP::Offsets {
                  {"m_initialized", 7, 168, 1},
                  {"m_windFactor", 7, 172, 4},
                  {"m_lastRootRotation", 7, 176, 16},
-             }},
+             },
+             true},
             {"hdt::SkyrimBone",
              1072,
              {
@@ -248,16 +251,12 @@ namespace BP::Offsets {
              {
                  {"activeSkeletons", 7, 48, 4},
              }},
+            // The plugin reads only m_loading and m_pendingTransformUpdate here; their offsets are taken from the
+            // PDB below, since custom builds add members to this class or to SkinnedMeshWorld before them.
             {"hdt::SkyrimPhysicsWorld",
              0,
              {
-                 {"hdt::SkinnedMeshWorld", 18, 0, 656},
-                 {"RE::BSTEventSink<Events::FrameEvent>", 18, 656, 8},
-                 {"RE::BSTEventSink<Events::ShutdownEvent>", 18, 664, 8},
-                 {"RE::BSTEventSink<SKSE::CameraEvent>", 18, 672, 8},
-                 {"RE::BSTEventSink<Events::FrameSyncEvent>", 18, 680, 8},
-                 {"m_tasks", 7, 688, 152},
-                 {"m_pendingTransformUpdate", 7, 840, 1},
+                 {"hdt::SkinnedMeshWorld", 18, 0, 0},
              }},
             {"tbb::detail::d1::task_group_context::state", 1, {}},
             {"tbb::detail::d1::task_group_context::task_group_context_version", 1, {}},
@@ -341,7 +340,7 @@ namespace BP::Offsets {
              ">:96),P(std::unordered_map<RE::detail::BSFixedString<char>,RE::detail::BSFixedString<char>,std::hash<RE::"
              "detail::BSFixedString<char> >,std::equal_to<RE::detail::BSFixedString<char> "
              ">,std::allocator<std::pair<RE::detail::BSFixedString<char> const ,RE::detail::BSFixedString<char> > > "
-             ">:64),P(hdt::SkyrimSystem:192))->RE::BSTSmartPointer<hdt::SkyrimSystem,RE::"
+             ">:64),P(hdt::SkyrimSystem:0))->RE::BSTSmartPointer<hdt::SkyrimSystem,RE::"
              "BSTSmartPointerIntrusiveRefCount>:8"},
             {"hdt::SkyrimSystem::findBone", "F(P(RE::detail::BSFixedString<char>:8))->P(hdt::SkinnedMeshBone:1040)"},
             {"Events::Sources::FrameEventSource::GetSingleton", "F()->P(Events::Sources::FrameEventSource:88)"},
@@ -483,7 +482,10 @@ namespace BP::Offsets {
                     return {};
                 }
                 return name + ':' +
-                       std::to_string(name == "hdt::SkyrimPhysicsWorld" || name == "hdt::ActorManager" ? 0 : size);
+                       std::to_string(name == "hdt::SkyrimPhysicsWorld" || name == "hdt::ActorManager" ||
+                                              name == "hdt::SkyrimSystem"
+                                          ? 0
+                                          : size);
             }
 
             static BOOL CALLBACK Type(PSYMBOL_INFO symbol, ULONG, void* context) {
@@ -494,7 +496,8 @@ namespace BP::Offsets {
                         continue;
                     }
                     ULONG64 size = 0;
-                    if (!self.Info(symbol->TypeIndex, TI_GET_LENGTH, size) || (layout.size && size != layout.size)) {
+                    if (!self.Info(symbol->TypeIndex, TI_GET_LENGTH, size) ||
+                        (layout.size && (layout.minimum ? size < layout.size : size != layout.size))) {
                         self.reason = "Incompatible FSMP type: " + std::string(layout.name);
                         self.valid = false;
                         return FALSE;
@@ -525,25 +528,30 @@ namespace BP::Offsets {
                         }
                     }
                     if (std::string_view(layout.name) == "hdt::SkyrimPhysicsWorld") {
-                        bool found = false;
-                        for (const auto child : children) {
-                            if (self.Name(child) != "m_loading") {
-                                continue;
-                            }
-                            ULONG offset = 0, type = 0;
-                            ULONG64 length = 0;
-                            found = self.Info(child, TI_GET_OFFSET, offset) && self.Info(child, TI_GET_TYPEID, type) &&
-                                    self.Info(type, TI_GET_LENGTH, length) && length == 1 && offset < size;
-                            if (found) {
-                                if (self.checked[index] && self.result.loadingFlag != offset) {
-                                    found = false;
+                        // One-byte flags the plugin reads by offset, found by name.
+                        const auto flag = [&](std::string_view fieldName, uintptr_t& stored) {
+                            for (const auto child : children) {
+                                if (self.Name(child) != fieldName) {
+                                    continue;
                                 }
-                                self.result.loadingFlag = offset;
+                                ULONG offset = 0, type = 0;
+                                ULONG64 length = 0;
+                                const bool found = self.Info(child, TI_GET_OFFSET, offset) &&
+                                                   self.Info(child, TI_GET_TYPEID, type) &&
+                                                   self.Info(type, TI_GET_LENGTH, length) && length == 1 &&
+                                                   offset < size && (!self.checked[index] || stored == offset);
+                                stored = offset;
+                                return found;
                             }
-                            break;
-                        }
-                        if (!found) {
+                            return false;
+                        };
+                        if (!flag("m_loading", self.result.loadingFlag)) {
                             self.reason = "Incompatible FSMP loading flag";
+                            self.valid = false;
+                            return FALSE;
+                        }
+                        if (!flag("m_pendingTransformUpdate", self.result.pendingTransformFlag)) {
+                            self.reason = "Incompatible FSMP transform update flag";
                             self.valid = false;
                             return FALSE;
                         }
