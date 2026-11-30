@@ -187,7 +187,7 @@ namespace hdt {
         auto* world = SkyrimPhysicsWorld::get();
         auto lock = world->lockSimulation();
         m_loading = BP::loading();
-        if (m_loading || !world->m_pendingTransformUpdate) {
+        if (m_loading || !BP::pendingTransformUpdate()) {
             return;
         }
         BP::BeginBannerWorldQueries();

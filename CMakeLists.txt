@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 # Version tracks jpsteel's upstream release in the first three parts; the fourth counts releases of this fork.
-project(BannerPhysics VERSION 1.3.0.0 LANGUAGES C CXX)
+project(BannerPhysics VERSION 1.3.0.1 LANGUAGES C CXX)
 
 if(NOT DEFINED OUTPUT_FOLDER)
     if(DEFINED ENV{SKYRIM_FOLDER} AND IS_DIRECTORY "$ENV{SKYRIM_FOLDER}/Data")

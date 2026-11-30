@@ -7,6 +7,7 @@ namespace BP {
     bool verifyStock();
     bool connect(hdt::PluginInterface*);
     bool loading();
+    bool pendingTransformUpdate();
     bool isSpring(const hdt::BoneScaleConstraint*);
     uintptr_t address(uintptr_t rva);
 }

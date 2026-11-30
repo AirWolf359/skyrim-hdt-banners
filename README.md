@@ -37,6 +37,10 @@ and a few fixes on top of it.
   static, unless that build's `hdtsmp64.pdb` is installed next to `hdtsmp64.dll`, in which case the plugin
   tries to locate what it needs from FSMP's symbols. Supporting a new FSMP release means adding its build to
   the table in `src/Utility.h`.
+- Custom FSMP builds that ship their `hdtsmp64.pdb` also work, as long as the parts of FSMP the plugin uses
+  are laid out compatibly. Tested: the GPU SMP build of FSMP used by GPU SMP Physics NG. Banners still run on
+  FSMP's CPU solver there; the GPU plugin accelerates actor hair and clothing. FSMP Discontinuity Guard
+  currently isn't supported, because its PDB contains conflicting definitions of the physics world.
 - VRIK (Skyrim VR only). Any version that drives the player's third-person body works: the plugin reads that
   skeleton by bone name and doesn't call into VRIK itself.
 - The original Banner Physics mod, for its meshes, physics configs, textures and `BannerPhysics.ini`.

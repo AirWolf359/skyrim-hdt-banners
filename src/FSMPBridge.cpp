@@ -30,6 +30,12 @@ namespace BP {
                                               Offsets::selected->loadingFlag);
     }
 
+    bool pendingTransformUpdate() {
+        auto* world = hdt::SkyrimPhysicsWorld::get();
+        return *reinterpret_cast<const bool*>(reinterpret_cast<const std::byte*>(world) +
+                                              Offsets::selected->pendingTransformFlag);
+    }
+
     bool isSpring(const hdt::BoneScaleConstraint* c) {
         return c && *reinterpret_cast<const uintptr_t*>(c) == address(Offsets::selected->springVtable);
     }
